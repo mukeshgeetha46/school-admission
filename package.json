@@ -1,0 +1,28 @@
+{
+  "name": "admissions-workspace",
+  "private": true,
+  "engines": {
+    "node": "26.x"
+  },
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "setup:env": "node scripts/setup-env.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    },
+    "prisma": {
+      "mysql2": "3.25.0"
+    }
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

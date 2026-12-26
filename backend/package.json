@@ -1,0 +1,35 @@
+{
+  "name": "@admissions/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "test": "prisma validate && node --env-file-if-exists=../.env --test dist/app.test.js test/*.test.mjs",
+    "dev": "node --env-file-if-exists=../.env --watch dist/server.js",
+    "start": "node --env-file-if-exists=../.env dist/server.js",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "node --env-file-if-exists=../.env dist/seed.js",
+    "db:test": "node --env-file-if-exists=../.env --test prisma/schema.test.mjs"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "file-type": "^22.4.0",
+    "helmet": "^9.0.0",
+    "jose": "^6.3.1",
+    "multer": "^2.5.0",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.0.0",
+    "@types/pdfkit": "^0.17.7",
+    "prisma": "7.10.1",
+    "typescript": "~6.0.0"
+  }
+}

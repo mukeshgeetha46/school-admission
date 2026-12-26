@@ -1,0 +1,124 @@
+@if (studentId(); as id) {
+  <a class="application-back" href="#/students"><span aria-hidden="true">←</span> Back to my students</a>
+  @if (student(); as profile) {
+    <header class="student-profile" [class.student-college]="profile.collegeSemester">
+      <span class="student-avatar" aria-hidden="true">{{ initials(profile.application.studentName) }}</span>
+      <div class="student-profile-heading">
+        <h1>{{ profile.application.studentName }}</h1>
+        <p>{{ profile.institution.name }}</p>
+      </div>
+      <dl class="student-profile-facts">
+        <div><dt>Roll number</dt><dd>{{ profile.rollNumber }}</dd></div>
+        @if (placement(profile); as group) { <div><dt>Placement</dt><dd>{{ group }}</dd></div> }
+        <div><dt>Enrollment</dt><dd><span class="status-pill" [attr.data-status]="profile.status">{{ label(profile.status) }}</span></dd></div>
+      </dl>
+    </header>
+  }
+  @if (recordsError()) {
+    <p class="error" role="alert">{{ recordsError() }}</p>
+  } @else if (loadingRecords()) {
+    <p class="panel" role="status">Loading daily records…</p>
+  } @else if (student()) {
+    <section aria-labelledby="student-daily-heading">
+      <h2 id="student-daily-heading">Daily records</h2>
+      <app-daily-timeline [records]="days()" />
+      @if (dayPage() > 1 || moreDays()) {
+        <nav class="mt-4 flex flex-wrap justify-end gap-2" aria-label="Daily record pages">
+          @if (dayPage() > 1) { <button type="button" class="secondary" (click)="loadRecords(id, dayPage() - 1)">Newer records</button> }
+          @if (moreDays()) { <button type="button" class="secondary" (click)="loadRecords(id, dayPage() + 1)">Older records</button> }
+        </nav>
+      }
+    </section>
+  }
+} @else {
+  <section aria-labelledby="linked-students-heading">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h2 id="linked-students-heading" class="mb-0">Linked students</h2>
+      <button type="button" aria-haspopup="dialog" class="inline-flex items-center gap-2" (click)="openInvite(inviteDialog)">
+        <span aria-hidden="true" class="text-base leading-none">+</span> Link a student
+      </button>
+    </div>
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (listError()) { <p class="error" role="alert">{{ listError() }}</p> }
+    @if (students().length) {
+      <div class="student-table-shell" [attr.aria-busy]="loadingStudents()">
+        <div class="student-table-scroll" role="region" aria-label="Linked students table" tabindex="0">
+          <table class="student-table" aria-labelledby="linked-students-heading">
+            <thead>
+              <tr>
+                <th scope="col">Student</th>
+                <th scope="col">Institution</th>
+                <th scope="col">Roll number</th>
+                <th scope="col">Placement</th>
+                <th scope="col">Enrollment</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (profile of students(); track profile.id) {
+                <tr>
+                  <th scope="row">
+                    <a class="student-table-link" [class.student-college]="profile.collegeSemester"
+                      [href]="'#/students/' + profile.id" [attr.aria-label]="'Daily details for ' + profile.application.studentName">
+                      <span class="student-avatar" aria-hidden="true">{{ initials(profile.application.studentName) }}</span>
+                      <span>
+                        <span class="block font-semibold text-slate-900">{{ profile.application.studentName }}</span>
+                        <span class="text-xs font-medium text-teal-800">Daily details <span aria-hidden="true">→</span></span>
+                      </span>
+                    </a>
+                  </th>
+                  <td>{{ profile.institution.name }}</td>
+                  <td class="tabular-nums">{{ profile.rollNumber }}</td>
+                  <td>{{ placement(profile) ?? '—' }}</td>
+                  <td><span class="status-pill" [attr.data-status]="profile.status">{{ label(profile.status) }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <nav class="student-table-pagination" aria-label="Student pages">
+          <p class="tabular-nums" role="status">{{ firstRow() }}–{{ lastRow() }} of {{ total() }} students</p>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2">
+              Rows per page
+              <select (change)="changePageSize($event)" [disabled]="loadingStudents()">
+                @for (size of pageSizes; track size) {
+                  <option [value]="size" [selected]="size === pageSize()">{{ size }}</option>
+                }
+              </select>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" class="secondary" [disabled]="page() === 1 || loadingStudents()" (click)="loadStudents(page() - 1)">Previous</button>
+              <span class="whitespace-nowrap tabular-nums">Page {{ page() }} of {{ pageCount() }}</span>
+              <button type="button" class="secondary" [disabled]="!more() || loadingStudents()" (click)="loadStudents(page() + 1)">Next</button>
+            </div>
+          </div>
+        </nav>
+      </div>
+    } @else if (loadingStudents()) {
+      <p class="panel" role="status">Loading students…</p>
+    } @else if (!listError()) {
+      <div class="empty-state">
+        <p class="font-semibold text-slate-900">No linked students yet</p>
+        <p class="mt-1">Students appear after admission. Use <strong>Link a student</strong> if your institution gave you an invite code.</p>
+      </div>
+    }
+  </section>
+}
+
+<dialog #inviteDialog class="student-invite-dialog" aria-labelledby="student-invite-heading"
+  (click)="closeInviteOnBackdrop($event, inviteDialog)">
+  <section class="panel">
+    <h2 id="student-invite-heading">Link a student</h2>
+    <p class="mb-4 text-sm text-slate-600">Enter the one-time code your institution gave you after a walk-in admission.</p>
+    @if (inviteError()) { <p class="error" role="alert">{{ inviteError() }}</p> }
+    <form class="grid gap-4" (submit)="redeem($event, inviteDialog)">
+      <label>Walk-in invite code
+        <input autofocus name="code" required maxlength="43" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="secondary" (click)="inviteDialog.close()">Cancel</button>
+        <button type="submit" [disabled]="linking()">Link student</button>
+      </div>
+    </form>
+  </section>
+</dialog>

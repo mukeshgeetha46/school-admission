@@ -1,0 +1,126 @@
+<section aria-labelledby="academic-structure-heading" class="space-y-4">
+  <dl class="academic-counts" [class.academic-counts-college]="institutionType() === 'COLLEGE'">
+    @for (count of counts(); track count.kind) {
+      <div class="academic-count">
+        <dt>{{ kindPlural[count.kind] }}</dt>
+        <dd>{{ loading() && !items().length ? '—' : count.value }}</dd>
+      </div>
+    }
+  </dl>
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="academic-structure-heading" class="mb-0">Academic structure</h2>
+    <button type="button" class="inline-flex items-center gap-2" aria-haspopup="dialog"
+      (click)="openEditor(editor)">
+      <span aria-hidden="true" class="text-base leading-none">+</span> Add group
+    </button>
+  </div>
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+  @if (roots().length) {
+    <div class="student-table-shell" [attr.aria-busy]="loading()">
+      <div class="student-table-scroll" role="region" aria-label="Academic structure table" tabindex="0">
+        <table class="student-table academic-table" aria-labelledby="academic-structure-heading">
+          <thead>
+            <tr><th scope="col">Group</th><th scope="col">Level</th><th scope="col">Child groups</th><th scope="col">Actions</th></tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.item.id) {
+              <tr [class.academic-parent-row]="row.depth === 0">
+                <th scope="row">
+                  <div class="academic-row-name" [style.padding-inline-start.px]="row.depth * 22">
+                    @if (row.children) {
+                      <button class="academic-disclosure" type="button"
+                        [attr.aria-label]="(expanded().has(row.item.id) ? 'Collapse ' : 'Expand ') + groupName(row.item)"
+                        [attr.aria-expanded]="expanded().has(row.item.id)" (click)="toggle(row.item.id)">
+                        <span aria-hidden="true">{{ expanded().has(row.item.id) ? '▾' : '▸' }}</span>
+                      </button>
+                    } @else {
+                      <span class="academic-leaf" aria-hidden="true">·</span>
+                    }
+                    <span>{{ groupName(row.item) }}</span>
+                  </div>
+                </th>
+                <td><span class="status-pill academic-level" [attr.data-kind]="row.item.kind">{{ label(row.item.kind) }}</span></td>
+                <td class="tabular-nums">
+                  @if (childKind[row.item.kind]; as child) { {{ row.children }} {{ row.children === 1 ? label(child).toLowerCase() : kindPlural[child].toLowerCase() }} }
+                  @else { — }
+                </td>
+                <td>
+                  <div class="academic-actions">
+                    <button class="secondary" type="button" aria-haspopup="dialog"
+                      [attr.aria-label]="'Edit ' + row.item.label" (click)="openEditor(editor, row.item)">Edit</button>
+                    @if (childKind[row.item.kind]; as child) {
+                      <button class="secondary" type="button" aria-haspopup="dialog"
+                        [attr.aria-label]="'Add ' + label(child).toLowerCase() + ' to ' + row.item.label"
+                        (click)="openEditor(editor, undefined, row.item)">Add {{ label(child).toLowerCase() }}</button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (lastPage() > 1) {
+        <nav class="student-table-pagination" aria-label="Academic structure pages">
+          <p class="tabular-nums">Page {{ page() }} of {{ lastPage() }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button class="secondary" type="button" [disabled]="page() === 1" (click)="requestedPage.set(page() - 1)">Previous</button>
+            <button class="secondary" type="button" [disabled]="page() === lastPage()" (click)="requestedPage.set(page() + 1)">Next</button>
+          </div>
+        </nav>
+      }
+    </div>
+  } @else if (loading()) {
+    <p class="panel" role="status">Loading academic groups…</p>
+  } @else {
+    <p class="empty-state">Add a {{ institutionType() === 'SCHOOL' ? 'class to create its sections' : 'department to set up courses, years, and semesters' }}.</p>
+  }
+</section>
+
+<dialog #editor class="academic-editor-dialog" aria-labelledby="academic-editor-heading"
+  (click)="closeOnBackdrop($event, editor)" (close)="editorClosed(editor)">
+  <section class="panel">
+    <h2 id="academic-editor-heading">{{ editing() ? 'Edit ' + label(kind()).toLowerCase() : 'Add academic group' }}</h2>
+    @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
+    @if (editorOpen()) {
+    <form class="grid gap-4" (submit)="save($event, editor)">
+      @if (!editing()) {
+        <label>Level
+          <select [value]="kind()" (change)="changeKind($event)">
+            @for (level of kinds(); track level) {
+              <option [value]="level" [selected]="level === kind()">{{ label(level) }}</option>
+            }
+          </select>
+        </label>
+        @if (requiredParent(); as parent) {
+          <label>Belongs to
+            <select name="parentId" required [value]="formParentId()">
+              <option value="" [selected]="!formParentId()">Choose a {{ label(parent).toLowerCase() }}</option>
+              @for (item of parentOptions(); track item.id) {
+                <option [value]="item.id" [selected]="item.id === formParentId()">{{ item.label }}</option>
+              }
+            </select>
+          </label>
+          @if (!parentOptions().length) {
+            <p class="text-sm text-slate-600">Add a {{ label(parent).toLowerCase() }} before creating this group.</p>
+          }
+        }
+      }
+      @if (numeric()) {
+        <label>{{ label(kind()) }} number
+          <input name="number" type="number" min="1" max="100" required [value]="editing()?.number ?? ''">
+        </label>
+      } @else {
+        <label>{{ label(kind()) }} name<input name="name" maxlength="80" required [value]="editing()?.name ?? ''"></label>
+      }
+      <div class="flex flex-wrap justify-end gap-2">
+        <button class="secondary" type="button" [disabled]="saving()" (click)="editor.close()">Cancel</button>
+        <button type="submit" [disabled]="saving() || (!editing() && requiredParent() && !parentOptions().length)">
+          {{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+      </div>
+    </form>
+    }
+  </section>
+</dialog>

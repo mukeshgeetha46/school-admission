@@ -1,0 +1,242 @@
+﻿<section class="space-y-4">
+  @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+  @if (notice()) { <p role="status" class="notice">{{ notice() }}</p> }
+
+  @switch (mode()) {
+    @case ('daily') { <app-daily-editor [academics]="academics()" /> }
+    @case ('academics') {
+      <app-academic-groups [institutionType]="institution().type" [items]="options().items"
+        [loading]="loadingAcademics()" (saved)="loadAcademics()" />
+    }
+    @case ('applications') {
+      @if (reviewId(); as id) {
+        <a class="application-back" href="#/staff/applications"><span aria-hidden="true">←</span> Back to admission queue</a>
+        @if (application(); as item) {
+          <header class="application-detail-hero">
+            <div class="min-w-0 flex-1">
+              <h1 class="break-words text-2xl font-bold tracking-tight sm:text-4xl">{{ item.studentName }}</h1>
+              <p class="mt-1 text-sm text-slate-700">{{ item.targetClass?.name ?? item.targetCourse?.name }} · {{ label(item.source) }}</p>
+            </div>
+            <span class="status-pill" [attr.data-status]="item.status">{{ label(item.status) }}</span>
+          </header>
+          <div class="staff-review-layout">
+            <div class="staff-review-controls">
+              @if (item.status === 'SUBMITTED' || item.status === 'UNDER_REVIEW' || item.status === 'APPROVED') {
+                <section class="panel order-first">
+                  <h2>Decision</h2>
+                  @if (item.status === 'SUBMITTED' || item.status === 'UNDER_REVIEW') {
+                    <div class="flex flex-wrap gap-2">
+                      @if (item.status === 'SUBMITTED') {
+                        <button type="button" [disabled]="working()" (click)="review(id, 'UNDER_REVIEW')">Start review</button>
+                      } @else {
+                        <button type="button" [disabled]="working()" (click)="review(id, 'APPROVED')">Approve application</button>
+                      }
+                      <button type="button" class="secondary" [disabled]="working()" (click)="review(id, 'REJECTED')">Reject application</button>
+                    </div>
+                  } @else {
+                    <form class="grid gap-3" (submit)="admit($event, id)">
+                      <label>Placement
+                        <select name="placementId" required>
+                          <option value="">Choose a group</option>
+                          @for (group of placements(item.targetClassId ?? item.targetCourseId); track group.id) {
+                            <option [value]="group.id">{{ group.parentLabel }} / {{ group.name }}</option>
+                          }
+                        </select>
+                      </label>
+                      <button class="justify-self-start" type="submit" [disabled]="working()">Admit student</button>
+                    </form>
+                  }
+                </section>
+              }
+              <app-office-review class="order-last min-w-0" [application]="item" />
+            </div>
+
+            <div class="staff-review-submission">
+              <section class="panel">
+                <h2>Submitted application</h2>
+                <dl class="staff-review-facts">
+                  <div><dt>Date of birth</dt><dd>{{ item.dateOfBirth | date:'mediumDate':'UTC' }}</dd></div>
+                  <div><dt>Application type</dt><dd>{{ label(item.source) }}</dd></div>
+                  @if (item.student) { <div><dt>Roll number</dt><dd>{{ item.student.rollNumber }}</dd></div> }
+                  <div class="sm:col-span-2"><dt>Application reference</dt><dd>{{ item.id }}</dd></div>
+                </dl>
+                @if (item.guardianName || item.occupation || item.qualification || item.income || item.caste || item.guardianSignature) {
+                  <div class="staff-review-section">
+                    <h3>Parent or guardian</h3>
+                    <dl class="staff-review-facts">
+                      @for (field of guardianFields; track field.name) {
+                        @if (item[field.name]; as value) { <div><dt>{{ field.label }}</dt><dd>{{ value }}</dd></div> }
+                      }
+                      @if (item.guardianSignature) {
+                        <div><dt>{{ signatureField.label }}</dt><dd>{{ item.guardianSignature }}</dd></div>
+                      }
+                    </dl>
+                  </div>
+                }
+                @if (item.temporaryAddress || item.permanentAddress) {
+                  <div class="staff-review-section">
+                    <h3>Addresses</h3>
+                    <dl class="staff-review-facts">
+                      @for (field of addressFields; track field.name) {
+                        @if (item[field.name]; as value) { <div><dt>{{ field.label }}</dt><dd class="whitespace-pre-wrap">{{ value }}</dd></div> }
+                      }
+                    </dl>
+                  </div>
+                }
+                @if (item.admissionFee || item.tuitionFee) {
+                  <div class="staff-review-section">
+                    <h3>Fees</h3>
+                    <dl class="staff-review-facts">
+                      @for (field of feeFields; track field.name) {
+                        @if (item[field.name]; as value) { <div><dt>{{ field.label }}</dt><dd>{{ value }}</dd></div> }
+                      }
+                    </dl>
+                  </div>
+                }
+              </section>
+              <section class="panel application-detail-documents">
+                <h2>Documents</h2>
+                @if (!item.documents.length && item.source !== 'WALK_IN') {
+                  <p class="empty-state">No documents attached.</p>
+                }
+                <app-documents [applicationId]="id" [documents]="item.documents"
+                  [allowUpload]="item.source === 'WALK_IN'" (uploaded)="loadReview(id)" />
+              </section>
+            </div>
+          </div>
+        } @else if (reviewLoading()) {
+          <p role="status" class="panel">Loading application…</p>
+        }
+      } @else {
+        <section aria-labelledby="staff-queue-heading">
+          <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <h2 id="staff-queue-heading" class="mb-0">Admission queue</h2>
+            <label>Filter by status
+              <select (change)="changeQueueStatus($event)" [disabled]="queueLoading()">
+                <option value="" [selected]="!queueStatus()">All statuses</option>
+                @for (status of queueStatuses; track status) {
+                  <option [value]="status" [selected]="queueStatus() === status">{{ label(status) }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          @if (applications().length) {
+            <div class="student-table-shell" [attr.aria-busy]="queueLoading()">
+              <div class="student-table-scroll" role="region" aria-label="Admission queue table" tabindex="0">
+                <table class="student-table" aria-labelledby="staff-queue-heading">
+                  <thead>
+                    <tr>
+                      <th scope="col">Student</th>
+                      <th scope="col">{{ institution().type === 'SCHOOL' ? 'Class' : 'Course' }}</th>
+                      <th scope="col">Source</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Roll number</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of applications(); track item.id) {
+                      <tr>
+                        <th scope="row">
+                          <a class="staff-queue-link" [href]="'#/staff/applications/' + item.id">
+                            {{ item.studentName }}
+                            <span class="block text-xs font-medium text-teal-800">View application <span aria-hidden="true">→</span></span>
+                          </a>
+                        </th>
+                        <td>{{ item.targetClass?.name ?? item.targetCourse?.name ?? '—' }}</td>
+                        <td>{{ label(item.source) }}</td>
+                        <td><span class="status-pill" [attr.data-status]="item.status">{{ label(item.status) }}</span></td>
+                        <td class="tabular-nums">{{ item.student?.rollNumber ?? '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <nav class="student-table-pagination" aria-label="Admission queue pages">
+                <p class="tabular-nums" role="status">{{ queueFirstRow() }}–{{ queueFirstRow() + applications().length - 1 }} of {{ queueTotal() }} applications</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" class="secondary" [disabled]="applicationPage() === 1 || queueLoading()" (click)="loadApplications(applicationPage() - 1)">Previous</button>
+                  <span class="whitespace-nowrap tabular-nums">Page {{ applicationPage() }} of {{ queuePageCount() }}</span>
+                  <button type="button" class="secondary" [disabled]="!moreApplications() || queueLoading()" (click)="loadApplications(applicationPage() + 1)">Next</button>
+                </div>
+              </nav>
+            </div>
+          } @else if (queueLoading()) {
+            <p class="panel" role="status">Loading applications…</p>
+          } @else if (!error()) {
+            <p class="empty-state">{{ queueStatus() ? 'No applications match this status.' : 'No applications in the admission queue yet.' }}</p>
+          }
+        </section>
+      }
+    }
+    @case ('walk-in') {
+      @if (invite(); as result) {
+        <div class="walk-in-layout">
+          <section class="walk-in-confirmation">
+            <div role="status" class="flex items-start gap-3">
+              <span class="walk-in-check" aria-hidden="true">✓</span>
+              <div class="min-w-0">
+                <h2 class="mb-1 text-xl sm:text-2xl">Student admitted</h2>
+                <p class="break-words text-sm text-slate-700">{{ result.studentName }}</p>
+              </div>
+            </div>
+            <dl class="walk-in-summary">
+              <div><dt>Roll number</dt><dd class="text-xl tabular-nums">{{ result.rollNumber }}</dd></div>
+              @if (result.placement) { <div><dt>Placement</dt><dd>{{ result.placement }}</dd></div> }
+            </dl>
+            <button type="button" class="secondary self-start" (click)="newWalkIn()" [disabled]="working()">Admit another student</button>
+          </section>
+          <section class="panel">
+            <h2 class="mb-2">Parent invite code</h2>
+            <p class="mb-4 text-sm text-slate-700">Share this one-time code privately. The parent enters it under <strong>My students → Link a student</strong>.</p>
+            <div class="walk-in-code">
+              <input #inviteInput aria-label="Parent invite code" readonly [value]="result.code"
+                (click)="inviteInput.select()" class="w-full font-mono text-sm">
+              <button type="button" (click)="copyInvite(inviteInput)">Copy code</button>
+            </div>
+            <p class="mt-3 text-sm text-slate-600">Expires {{ result.expiresAt | date:'medium' }}</p>
+            @if (inviteCopyStatus()) { <p class="mt-2 text-sm font-medium text-teal-800" role="status">{{ inviteCopyStatus() }}</p> }
+          </section>
+        </div>
+      } @else {
+        <form class="walk-in-layout" (submit)="walkIn($event)">
+          <section class="panel">
+            <h2>Student information</h2>
+            <div class="grid gap-4">
+              <label>Student name<input name="studentName" required maxlength="160"></label>
+              <label>Date of birth<input name="dateOfBirth" type="date" required></label>
+            </div>
+          </section>
+          <section class="panel">
+            <h2>Academic placement</h2>
+            <div class="grid gap-4">
+              <label>{{ institution().type === 'SCHOOL' ? 'Class' : 'Course' }}
+                <select name="targetId" required (change)="setTarget($event); placementSelect.value = ''">
+                  <option value="">Choose a {{ institution().type === 'SCHOOL' ? 'class' : 'course' }}</option>
+                  @for (target of options().targets; track target.id) { <option [value]="target.id">{{ target.name }}</option> }
+                </select>
+              </label>
+              <label>{{ institution().type === 'SCHOOL' ? 'Section' : 'Semester' }}
+                <select #placementSelect name="placementId" required [disabled]="!walkInPlacements().length">
+                  <option value="">Choose a {{ institution().type === 'SCHOOL' ? 'section' : 'semester' }}</option>
+                  @for (group of walkInPlacements(); track group.id) { <option [value]="group.id">{{ group.parentLabel }} / {{ group.name }}</option> }
+                </select>
+              </label>
+              @if (walkInTarget() && !walkInPlacements().length) {
+                <p class="empty-state">Add a {{ institution().type === 'SCHOOL' ? 'section' : 'semester' }} under <strong>Academic groups</strong> for this {{ institution().type === 'SCHOOL' ? 'class' : 'course' }}.</p>
+              }
+            </div>
+          </section>
+          <footer class="walk-in-footer">
+            <p class="text-sm text-slate-600">Admission assigns a roll number and creates a one-time parent invite.</p>
+            <button type="submit" [disabled]="working() || !walkInPlacements().length">
+              {{ working() ? 'Admitting student…' : 'Admit and create invite' }}
+            </button>
+          </footer>
+        </form>
+      }
+    }
+    @case ('students') {
+      <app-student-roster [placements]="options().placements" />
+    }
+  }
+</section>

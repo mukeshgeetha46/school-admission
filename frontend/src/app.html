@@ -1,0 +1,103 @@
+<ng-template #sidebar>
+  <div class="sidebar-brand">
+    <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div><span class="block font-bold text-white">Admissions</span><span class="text-xs text-slate-400">Student tracking</span></div>
+  </div>
+  <nav class="sidebar-navigation" aria-label="Main navigation">
+    <p class="sidebar-label">Workspace</p>
+    @for (item of workspace(); track item.id) {
+      <button type="button" class="menu-item" [attr.aria-current]="active().id === item.id ? 'page' : null" (click)="navigate(item.id)">
+        <span class="menu-icon" aria-hidden="true">{{ item.icon }}</span><span>{{ item.title }}</span>
+      </button>
+    }
+    <p class="sidebar-label sidebar-label-separated">Public access</p>
+    @for (item of publicMenu; track item.id) {
+      <button type="button" class="menu-item" [attr.aria-current]="active().id === item.id ? 'page' : null" (click)="navigate(item.id)">
+        <span class="menu-icon" aria-hidden="true">{{ item.icon }}</span><span>{{ item.title }}</span>
+      </button>
+    }
+  </nav>
+  @if (api.user()) {
+    <div class="sidebar-footer">
+      <button type="button" class="menu-item" (click)="signOut()">
+        <span class="menu-icon" aria-hidden="true">↪</span>Sign out
+      </button>
+    </div>
+  }
+</ng-template>
+
+<div class="dashboard-layout">
+  <aside class="dashboard-sidebar desktop-sidebar">
+    <ng-container [ngTemplateOutlet]="sidebar" />
+  </aside>
+  <div class="dashboard-body">
+    <header class="dashboard-header">
+      <button class="secondary mobile-menu-toggle" type="button" aria-haspopup="dialog" (click)="mobileMenu.showModal()">
+        <span class="hamburger" aria-hidden="true"></span> Menu
+      </button>
+      <p class="workspace-name">{{ workspaceName() }}</p>
+      @if (api.user(); as user) {
+        <div class="account-summary">
+          <span class="account-avatar" aria-hidden="true">{{ initials() }}</span>
+          <div class="account-details">
+            <strong>{{ user.name }}</strong><span>{{ roleName() }}</span>
+          </div>
+        </div>
+      }
+    </header>
+
+    <main class="dashboard-main">
+      @if (!applicationId() && !institutionId() && !studentId() && !reviewId()) {
+        <div class="page-heading">
+          <h1>{{ active().title }}</h1>
+          <p>{{ active().description }}</p>
+        </div>
+      }
+      @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+      @if (active().id === 'directory') {
+        <app-directory />
+      } @else if (active().id === 'lookup') {
+        <app-lookup />
+      } @else if (initializing()) {
+        <p role="status" class="panel">Loading account…</p>
+      } @else if (api.user(); as user) {
+        @switch (user.role) {
+          @case ('ADMIN') { <app-admin [mode]="adminPage()" (openPage)="navigate($event)" /> }
+          @case ('APPLICANT') {
+            @if (active().id === 'approval-notices') {
+              <app-approval-notices />
+            } @else if (active().id === 'my-students') {
+              <app-linked-students [studentId]="studentId()" />
+            } @else {
+            <app-applicant [mode]="applicantPage()" [applicationId]="applicationId()" [institutionId]="institutionId()"
+              (openPage)="navigate($event)" (openApplication)="openApplication($event)" />
+            }
+          }
+          @case ('INSTITUTION') {
+            @if (user.institution; as institution) {
+              @if (institution.status === 'APPROVED') {
+                <app-staff [institution]="institution" [mode]="staffPage()" [reviewId]="reviewId()" />
+              } @else {
+                <section class="panel">
+                  <h2>{{ institution.name }}</h2>
+                  <p role="status" class="status-pill" [attr.data-status]="institution.status">{{ label(institution.status) }}</p>
+                  <div class="mt-4"><button type="button" class="secondary" (click)="refreshAccount()">Refresh status</button></div>
+                </section>
+              }
+            }
+          }
+        }
+      } @else {
+        <app-access />
+      }
+    </main>
+  </div>
+</div>
+
+<dialog #mobileMenu class="mobile-drawer" aria-label="Navigation"
+  (click)="$event.target === mobileMenu && mobileMenu.close()">
+  <div class="dashboard-sidebar drawer-content">
+    <button type="button" class="drawer-close" aria-label="Close menu" (click)="mobileMenu.close()">×</button>
+    <ng-container [ngTemplateOutlet]="sidebar" />
+  </div>
+</dialog>

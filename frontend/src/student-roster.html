@@ -1,0 +1,119 @@
+<section class="space-y-4" aria-labelledby="staff-roster-heading">
+  <div class="panel">
+    <form #filtersForm class="staff-roster-filters" (submit)="search($event)">
+      <label>Search students
+        <input type="search" name="search" maxlength="160" placeholder="Name or roll number" [value]="filters().search">
+      </label>
+      <label>Enrollment status
+        <select name="status" [value]="filters().status">
+          <option value="">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+      </label>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" [disabled]="loading()">Search</button>
+        @if (filters().search || filters().status) {
+          <button type="button" class="secondary" [disabled]="loading()" (click)="clearFilters(filtersForm)">Clear</button>
+        }
+      </div>
+    </form>
+  </div>
+
+  <h2 id="staff-roster-heading" class="mb-0">Student roster</h2>
+  @if (notice()) { <p role="status" class="notice">{{ notice() }}</p> }
+  @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+  @if (students().length) {
+    <div class="student-table-shell" [attr.aria-busy]="loading()">
+      <div class="student-table-scroll" role="region" aria-label="Student roster table" tabindex="0">
+        <table class="student-table" aria-labelledby="staff-roster-heading">
+          <thead>
+            <tr>
+              <th scope="col">Student</th>
+              <th scope="col">Roll number</th>
+              <th scope="col">Placement</th>
+              <th scope="col">Enrollment</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (student of students(); track student.id) {
+              <tr>
+                <th scope="row">
+                  <span class="staff-student-name" [class.student-college]="student.collegeSemester">
+                    <span class="student-avatar" aria-hidden="true">{{ initials(student.application.studentName) }}</span>
+                    <span>{{ student.application.studentName }}</span>
+                  </span>
+                </th>
+                <td class="tabular-nums">{{ student.rollNumber }}</td>
+                <td>{{ placement(student) ?? '—' }}</td>
+                <td><span class="status-pill" [attr.data-status]="student.status">{{ label(student.status) }}</span></td>
+                <td>
+                  <button class="secondary" type="button" aria-haspopup="dialog" [disabled]="saving()"
+                    [attr.aria-label]="'Edit ' + student.application.studentName + ', roll ' + student.rollNumber"
+                    (click)="openEditor(student, editor)">Edit</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <nav class="student-table-pagination" aria-label="Student roster pages">
+        <p class="tabular-nums" role="status">{{ firstRow() }}–{{ firstRow() + students().length - 1 }} of {{ total() }} students</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-2">
+            Rows per page
+            <select [value]="limit()" [disabled]="loading()" (change)="changePageSize($event)">
+              <option value="10">10</option><option value="25">25</option><option value="50">50</option>
+            </select>
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="secondary" [disabled]="page() === 1 || loading()" (click)="load(page() - 1)">Previous</button>
+            <span class="whitespace-nowrap tabular-nums">Page {{ page() }} of {{ lastPage() }}</span>
+            <button type="button" class="secondary" [disabled]="!more() || loading()" (click)="load(page() + 1)">Next</button>
+          </div>
+        </div>
+      </nav>
+    </div>
+  } @else if (loading()) {
+    <p role="status" class="panel">Loading students…</p>
+  } @else if (!error()) {
+    <p class="empty-state">{{ filters().search || filters().status ? 'No students match your search.' : 'No students have been admitted yet.' }}</p>
+  }
+</section>
+
+<dialog #editor class="staff-student-dialog" aria-labelledby="staff-student-editor-heading"
+  (click)="closeOnBackdrop($event, editor)" (close)="editorClosed(editor)">
+  @if (editing(); as student) {
+    <section class="panel">
+      <h2 id="staff-student-editor-heading" class="mb-2">Edit student</h2>
+      <div class="mb-4 rounded-xl bg-slate-50 p-3">
+        <p class="break-words font-semibold">{{ student.application.studentName }}</p>
+        <p class="text-sm text-slate-600">Roll number {{ student.rollNumber }}</p>
+      </div>
+      @if (editError()) { <p role="alert" class="error">{{ editError() }}</p> }
+      <form class="grid gap-4" (submit)="save($event, student, editor)">
+        <label>Placement
+          <select name="placementId" required>
+            <option value="">Choose a placement</option>
+            @for (group of placements(); track group.id) {
+              <option [value]="group.id" [selected]="group.id === (student.schoolSection?.id ?? student.collegeSemester?.id)">
+                {{ group.parentLabel }} / {{ group.name }}
+              </option>
+            }
+          </select>
+        </label>
+        <label>Enrollment status
+          <select name="status">
+            <option value="ACTIVE" [selected]="student.status === 'ACTIVE'">Active</option>
+            <option value="INACTIVE" [selected]="student.status === 'INACTIVE'">Inactive</option>
+          </select>
+        </label>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class="secondary" [disabled]="saving()" (click)="editor.close()">Cancel</button>
+          <button type="submit" [disabled]="saving() || !placements().length">{{ saving() ? 'Saving…' : 'Save student' }}</button>
+        </div>
+      </form>
+    </section>
+  }
+</dialog>

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.angular/
+.local/
+.env
+.env.*
+!.env.example
+backend/src/generated/
+backend/storage/
+coverage/
